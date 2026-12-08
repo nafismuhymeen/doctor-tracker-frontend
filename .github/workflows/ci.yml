@@ -216,3 +216,28 @@ jobs:
             backend/backend.log
             frontend/frontend.log
           retention-days: 7
+  deploy:
+    name: Deploy Frontend to VPS
+    needs: [validate, e2e]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT }}
+          script: |
+            set -e
+            cd /var/www/doctor-tracker/doctor-tracker-frontend
+            git fetch origin main
+            git reset --hard origin/main
+            yarn install --frozen-lockfile --ignore-engines
+            yarn build
+            rm -rf .next/standalone/public .next/standalone/.next/static
+            cp -r public .next/standalone/public
+            cp -r .next/static .next/standalone/.next/static
+            pm2 reload doctor-tracker-frontend --update-env
